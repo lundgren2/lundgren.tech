@@ -20,16 +20,11 @@ const Portrait = styled('div')`
     height: 100%;
     pointer-events: none;
   }
-
-  &[data-grain='on'] svg {
-    opacity: 0;
-  }
 `;
 
 function TobiasImage() {
   const surface = useRef(null);
   const svg = useRef(null);
-  const grain = useRef(null);
   const trail = useRef(null);
   const particles = useRef(null);
 
@@ -38,7 +33,6 @@ function TobiasImage() {
       mountPortraitFlow(
         surface.current,
         svg.current,
-        grain.current,
         trail.current,
         particles.current
       ),
@@ -223,7 +217,6 @@ function TobiasImage() {
         </g>
         <path className="st0" d="M42.2,525.9" />
       </svg>
-      <canvas ref={grain} hidden aria-hidden="true" />
       <canvas ref={trail} aria-hidden="true" />
       <canvas ref={particles} aria-hidden="true" />
     </Portrait>

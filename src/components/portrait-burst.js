@@ -1,9 +1,8 @@
-export default function mountPortraitFlow(el, svg, base, trail, cvs) {
-  if (!el || !svg || !base || !trail || !cvs) return undefined;
+export default function mountPortraitFlow(el, svg, trail, cvs) {
+  if (!el || !svg || !trail || !cvs) return undefined;
   const ctx = cvs.getContext('2d'),
-    still = base.getContext('2d'),
     tail = trail.getContext('2d');
-  if (!ctx || !still || !tail) return undefined;
+  if (!ctx || !tail) return undefined;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     img = new Image();
   const sample = document.createElement('canvas'),
@@ -83,12 +82,10 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     w = b.width;
     h = b.height;
     const d = Math.min(devicePixelRatio || 1, 2);
-    cvs.width = base.width = trail.width = Math.round(w * d);
-    cvs.height = base.height = trail.height = Math.round(h * d);
+    cvs.width = trail.width = Math.round(w * d);
+    cvs.height = trail.height = Math.round(h * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    still.setTransform(d, 0, 0, d, 0, 0);
     tail.setTransform(d, 0, 0, d, 0, 0);
-    paintStill();
     paintTrail(performance.now());
     if (amount) paint();
   }
@@ -96,28 +93,6 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     const iw = Math.min(w, (h * 400) / 539.6),
       ih = (iw * 539.6) / 400;
     return [iw, ih, (w - iw) / 2, (h - ih) / 2];
-  }
-  function paintStill() {
-    const [iw, ih, l, top] = bounds();
-    still.clearRect(0, 0, w, h);
-    still.globalAlpha = 0.74;
-    still.drawImage(img, l, top, iw, ih);
-    still.globalAlpha = 1;
-    const dot = Math.max(0.56, Math.min(1.02, w * 0.0022));
-    for (let band = 0; band < 3; band++) {
-      still.fillStyle = ['#a2a2a2', '#858585', '#707070'][band];
-      still.globalAlpha = [0.32, 0.42, 0.45][band];
-      still.beginPath();
-      for (const p of ink) {
-        if ((p.a < 0.42 ? 0 : p.a < 0.79 ? 1 : 2) !== band) continue;
-        const sz = dot * (0.7 + p.b * 0.56);
-        still.rect(l + p.u * iw, top + p.v * ih, sz, sz * 0.9);
-      }
-      still.fill();
-    }
-    still.globalAlpha = 1;
-    base.hidden = false;
-    el.dataset.grain = 'on';
   }
   function paintTrail(now) {
     const [iw, ih, l, top] = bounds(),
@@ -163,8 +138,8 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
   function paint() {
     ctx.clearRect(0, 0, w, h);
     if (amount < 0.008) {
-      base.style.maskImage = '';
-      base.style.webkitMaskImage = '';
+      svg.style.maskImage = '';
+      svg.style.webkitMaskImage = '';
       return;
     }
     const r = Math.max(19, Math.min(41, w * 0.091)),
@@ -183,8 +158,8 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     const mask = `radial-gradient(circle ${r}px at ${x}px ${y}px,${stops.join(
       ','
     )})`;
-    base.style.maskImage = mask;
-    base.style.webkitMaskImage = mask;
+    svg.style.maskImage = mask;
+    svg.style.webkitMaskImage = mask;
     const dot = Math.max(0.56, Math.min(1.55, w * 0.0035));
     ctx.fillStyle = '#818181';
     for (const p of ink) {
@@ -324,8 +299,6 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     el.removeEventListener('pointercancel', relax);
     amount = 0;
     paint();
-    base.hidden = true;
     delete el.dataset.motion;
-    delete el.dataset.grain;
   };
 }
