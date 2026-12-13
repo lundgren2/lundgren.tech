@@ -1,9 +1,8 @@
-export default function mountPortraitFlow(el, svg, base, trail, cvs) {
-  if (!el || !svg || !base || !trail || !cvs) return undefined;
+export default function mountPortraitFlow(el, svg, trail, cvs) {
+  if (!el || !svg || !trail || !cvs) return undefined;
   const ctx = cvs.getContext('2d'),
-    still = base.getContext('2d'),
     tail = trail.getContext('2d');
-  if (!ctx || !still || !tail) return undefined;
+  if (!ctx || !tail) return undefined;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     img = new Image();
   const sample = document.createElement('canvas'),
@@ -17,26 +16,11 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     disposed = false,
     resize,
     visibility;
-  const ink = [],
+  const inkRows = Array.from({ length: sh }, () => []),
     edge = [];
+  let inkCount = 0;
   let w = 0,
-    h = 0,
-    frame = 0,
-    last = 0,
-    amount = 0,
-    want = 0,
-    x = 0,
-    y = 0,
-    tx = 0,
-    ty = 0;
-  function setPoint(px, py) {
-    tx = px;
-    ty = py;
-    if (amount < 0.008) {
-      x = tx;
-      y = ty;
-    }
-  }
+    h = 0;
   function seed() {
     const s = sample.getContext('2d', { willReadFrequently: true });
     s.drawImage(img, 0, 0, sw, sh);
@@ -54,7 +38,8 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
             (((Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1) + 1) % 1,
           b = (((Math.sin(j * 73.9 + i * 27.1) * 32719.1) % 1) + 1) % 1;
         if (a < 0.07) continue;
-        ink.push({
+        inkCount++;
+        inkRows[j].push({
           u: (i + 0.25 + 0.5 * a) / sw,
           v: (j + 0.25 + 0.5 * b) / sh,
           a,
@@ -65,7 +50,8 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     for (let j = Math.round(sh * 0.16); j < sh * 0.82; j += 5) {
       const u = lastInk[j] / sw;
       if (u < 0.6) continue;
-      for (let n = 0; n < 3; n++) {
+      const count = 3 + (Math.floor(j / 5) % 2 === 0 ? 1 : 0);
+      for (let n = 0; n < count; n++) {
         const a = (((Math.sin(j * 47.13 + n * 83.7) * 43758.5453) % 1) + 1) % 1;
         const b = (((Math.sin(j * 19.4 + n * 15.25) * 31512.7) % 1) + 1) % 1;
         edge.push({
@@ -83,41 +69,20 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     w = b.width;
     h = b.height;
     const d = Math.min(devicePixelRatio || 1, 2);
-    cvs.width = base.width = trail.width = Math.round(w * d);
-    cvs.height = base.height = trail.height = Math.round(h * d);
+    cvs.width = trail.width = Math.round(w * d);
+    cvs.height = trail.height = Math.round(h * d);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    still.setTransform(d, 0, 0, d, 0, 0);
     tail.setTransform(d, 0, 0, d, 0, 0);
-    paintStill();
     paintTrail(performance.now());
-    if (amount) paint();
+    resetBurst();
   }
   function bounds() {
     const iw = Math.min(w, (h * 400) / 539.6),
       ih = (iw * 539.6) / 400;
     return [iw, ih, (w - iw) / 2, (h - ih) / 2];
   }
-  function paintStill() {
-    const [iw, ih, l, top] = bounds();
-    still.clearRect(0, 0, w, h);
-    still.globalAlpha = 0.74;
-    still.drawImage(img, l, top, iw, ih);
-    still.globalAlpha = 1;
-    const dot = Math.max(0.56, Math.min(1.02, w * 0.0022));
-    for (let band = 0; band < 3; band++) {
-      still.fillStyle = ['#a2a2a2', '#858585', '#707070'][band];
-      still.globalAlpha = [0.32, 0.42, 0.45][band];
-      still.beginPath();
-      for (const p of ink) {
-        if ((p.a < 0.42 ? 0 : p.a < 0.79 ? 1 : 2) !== band) continue;
-        const sz = dot * (0.7 + p.b * 0.56);
-        still.rect(l + p.u * iw, top + p.v * ih, sz, sz * 0.9);
-      }
-      still.fill();
-    }
-    still.globalAlpha = 1;
-    base.hidden = false;
-    el.dataset.grain = 'on';
+  function grainSize(p) {
+    return 0.6 + 0.86 * p.a;
   }
   function paintTrail(now) {
     const [iw, ih, l, top] = bounds(),
@@ -137,7 +102,7 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
       const fadeIn = Math.min(1, t / 0.085),
         fadeOut = Math.pow(1 - t, 1.55);
       tail.globalAlpha = (0.32 + 0.38 * p.b) * fadeIn * fadeOut;
-      const dot = 0.6 + 0.86 * p.a;
+      const dot = grainSize(p);
       tail.fillRect(px, py, dot * 1.16, dot);
     }
     tail.globalAlpha = 1;
@@ -160,107 +125,327 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
       tail.clearRect(0, 0, w, h);
     }
   }
-  function paint() {
-    ctx.clearRect(0, 0, w, h);
-    if (amount < 0.008) {
-      base.style.maskImage = '';
-      base.style.webkitMaskImage = '';
+  // Tweak these four values to change the feel of the demo.
+  const settings = { radius: 88, entrance: 960, sweep: 205, returnAfter: 0.19 };
+  const sprites = [],
+    cells = new Set();
+  const atlas = document.createElement('canvas'),
+    atlasGrid = 36,
+    atlasTile = 8;
+  atlas.width = atlas.height = atlasGrid * atlasTile;
+  const atlasCtx = atlas.getContext('2d');
+  if (!atlasCtx) return undefined;
+  const slots = Array.from({ length: 1080 }, (_, i) => i);
+  const ns = 'http://www.w3.org/2000/svg';
+  function svgNode(name, attrs = {}) {
+    const n = document.createElementNS(ns, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    return n;
+  }
+  const maskId = 'portrait-cutouts';
+  const picture = svgNode('g');
+  const kids = Array.from(svg.children);
+  for (const child of kids) picture.appendChild(child);
+  const defs = svgNode('defs');
+  const cutouts = svgNode('mask', {
+    id: maskId,
+    x: 0,
+    y: 0,
+    width: 400,
+    height: 539.6,
+    maskUnits: 'userSpaceOnUse',
+    'mask-type': 'luminance',
+  });
+  cutouts.appendChild(
+    svgNode('rect', { x: 0, y: 0, width: 400, height: 539.6, fill: 'white' })
+  );
+  defs.appendChild(cutouts);
+  svg.appendChild(defs);
+  svg.appendChild(picture);
+  function closeHole(p) {
+    p.hole.remove();
+    cells.delete(p.cell);
+    slots.push(p.slot);
+  }
+  let hoverFrame = 0,
+    lastStep = 0,
+    nextDraw = 0;
+  let lastX = null,
+    lastY = null,
+    lastBurst = -Infinity,
+    hoverX = null,
+    hoverY = null;
+  function launch(x, y, dx, dy, entering, now) {
+    const [iw, ih, left, top] = bounds();
+    if (!iw || !ih) return;
+    const r = Math.min(settings.radius, w / 3),
+      pool = [];
+    const tile = 1.35;
+    const angle = entering ? -0.39 : Math.atan2(dy, dx);
+    const ux = Math.cos(angle),
+      uy = Math.sin(angle);
+    const j0 = Math.max(0, Math.floor(((y - r - top) / ih) * sh));
+    const j1 = Math.min(sh - 1, Math.ceil(((y + r - top) / ih) * sh));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = 0; i < inkRows[j].length; i++) {
+        const p = inkRows[j][i],
+          px = left + p.u * iw,
+          py = top + p.v * ih;
+        const sx = px - x,
+          sy = py - y;
+        const along = sx * ux + sy * uy,
+          across = sy * ux - sx * uy;
+        const field = Math.hypot(
+          along / r,
+          across / (r * (entering ? 0.82 : 0.56))
+        );
+        const ridges =
+          0.15 * Math.sin(px * 0.089 + py * 0.057) +
+          0.11 * Math.sin(py * 0.167 - px * 0.037);
+        const edgeWeight = Math.max(0, 1 - field + ridges);
+        if (edgeWeight > 0.13 && (edgeWeight > 0.63 || p.a < edgeWeight * 1.45))
+          pool.push([p, px, py, edgeWeight]);
+      }
+    }
+    const count = Math.min(
+      entering ? settings.entrance : settings.sweep,
+      1080 - sprites.length,
+      pool.length
+    );
+    if (!count) return;
+    const direction = Math.hypot(dx, dy) || 1;
+    let emitted = 0;
+    while (emitted < count && pool.length) {
+      const k = Math.floor(Math.random() * pool.length),
+        [p, px, py, edgeWeight] = pool[k];
+      pool[k] = pool[pool.length - 1];
+      pool.pop();
+      const hx = Math.floor((px - left) / tile) * tile;
+      const hy = Math.floor((py - top) / tile) * tile;
+      const cell = hx + ':' + hy;
+      if (cells.has(cell)) continue;
+      const size = Math.min(grainSize(p) * 1.16, iw - hx, ih - hy);
+      if (size <= 0) continue;
+      const ox = left + hx,
+        oy = top + hy;
+      const a = Math.atan2(py - y, px - x) + (p.a - 0.5) * 1.15;
+      const speed = (182 + p.b * 267) * (entering ? 1 : 0.83);
+      const aspect = 1 / 1.16;
+      const tilt = (p.b - 0.5) * 0.8;
+      const cx = ((hx + size / 2) / iw) * 400,
+        cy = ((hy + size / 2) / ih) * 539.6;
+      // Only departing grains cut the image. Overlapping cuts tear the
+      // center; sparse, uneven cuts give the boundary the same texture.
+      const tear = 1 + Math.min(1, edgeWeight) ** 1.3 * (1.7 + 1.04 * p.a);
+      const tearAngle = angle + (p.b - 0.5) * 2.1;
+      const rx = (size / iw) * 200 * tear,
+        ry = (size / ih) * 269.8 * (0.72 + tear * 0.47);
+      const hole = svgNode('ellipse', {
+        cx,
+        cy,
+        rx,
+        ry,
+        fill: 'black',
+        transform:
+          'rotate(' + (tearAngle * 180) / Math.PI + ' ' + cx + ' ' + cy + ')',
+      });
+      const slot = slots.pop();
+      const ax = (slot % atlasGrid) * atlasTile,
+        ay = Math.floor(slot / atlasGrid) * atlasTile;
+      atlasCtx.clearRect(ax, ay, atlasTile, atlasTile);
+      atlasCtx.save();
+      atlasCtx.beginPath();
+      atlasCtx.ellipse(ax + 4, ay + 4, 4, 4 * aspect, tilt, 0, 2 * Math.PI);
+      atlasCtx.clip();
+      atlasCtx.drawImage(
+        sample,
+        (hx / iw) * sw,
+        (hy / ih) * sh,
+        (size / iw) * sw,
+        (size / ih) * sh,
+        ax,
+        ay,
+        atlasTile,
+        atlasTile
+      );
+      atlasCtx.restore();
+      cells.add(cell);
+      cutouts.appendChild(hole);
+      sprites.push({
+        x: ox,
+        y: oy,
+        ox,
+        oy,
+        vx: Math.cos(a) * speed + (dx / direction) * 59,
+        vy: Math.sin(a) * speed + (dy / direction) * 59,
+        size,
+        age: 0,
+        settleAt: 0.45 + 0.17 * p.b,
+        holdR:
+          39 +
+          5.8 * Math.sin(ox * 0.25 + oy * 0.19) +
+          4.1 * Math.sin(oy * 0.27 - ox * 0.31),
+        phase: p.a * 6.28,
+        hole,
+        rx,
+        ry,
+        opened: 1,
+        cell,
+        slot,
+        ax,
+        ay,
+      });
+      emitted++;
+    }
+    if (!emitted) return;
+    if (!picture.hasAttribute('mask'))
+      picture.setAttribute('mask', 'url(#' + maskId + ')');
+    lastBurst = now;
+    if (!hoverFrame) {
+      nextDraw = 0;
+      hoverFrame = requestAnimationFrame(animate);
+    }
+  }
+  function bounce() {
+    const grid = new Map(),
+      cellSize = 12;
+    for (const p of sprites) {
+      if (p.age > 0.31) continue;
+      const gx = Math.floor(p.x / cellSize),
+        gy = Math.floor(p.y / cellSize);
+      for (let j = -1; j <= 1; j++)
+        for (let i = -1; i <= 1; i++) {
+          const bucket = grid.get((gy + j) * 65536 + gx + i);
+          if (!bucket) continue;
+          for (const q of bucket) {
+            const dx = p.x - q.x,
+              dy = p.y - q.y,
+              d2 = dx * dx + dy * dy;
+            if (d2 < 0.001 || d2 > 18) continue;
+            const d = Math.sqrt(d2),
+              nx = dx / d,
+              ny = dy / d;
+            const closing = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
+            if (closing <= 0) continue;
+            const impulse = closing * 0.68;
+            p.vx += impulse * nx;
+            p.vy += impulse * ny;
+            q.vx -= impulse * nx;
+            q.vy -= impulse * ny;
+          }
+        }
+      const key = gy * 65536 + gx;
+      if (!grid.has(key)) grid.set(key, []);
+      const group = grid.get(key);
+      if (group.length < 10) group.push(p);
+    }
+  }
+  function animate(now) {
+    hoverFrame = 0;
+    if (reduce.matches || document.hidden || !inView) {
+      resetBurst();
       return;
     }
-    const r = Math.max(19, Math.min(41, w * 0.091)),
-      [iw, ih, l, top] = bounds();
-    const bias = Math.max(-1, Math.min(1, (x / w - 0.5) * 8)),
-      side = Math.abs(bias) > 0.12 ? bias : 1;
-    const drift = Math.min(1, w / 390);
-    // Soften the portrait itself, independently of the page's background colour.
-    const stops = Array.from({ length: 13 }, (_, i) => {
-      const f = i / 12,
-        fall = 1 - f * f * (3 - 2 * f);
-      return `rgba(0,0,0,${1 - 0.41 * amount * fall * fall}) ${
-        (i * 100) / 12
-      }%`;
-    });
-    const mask = `radial-gradient(circle ${r}px at ${x}px ${y}px,${stops.join(
-      ','
-    )})`;
-    base.style.maskImage = mask;
-    base.style.webkitMaskImage = mask;
-    const dot = Math.max(0.56, Math.min(1.55, w * 0.0035));
-    ctx.fillStyle = '#818181';
-    for (const p of ink) {
-      const px = l + p.u * iw,
-        py = top + p.v * ih,
-        dx = px - x,
-        dy = py - y;
-      if (Math.abs(dx) >= r || Math.abs(dy) >= r) continue;
-      const d = Math.hypot(dx, dy);
-      if (d >= r) continue;
-      const f = d / r,
-        fall = 1 - f * f * (3 - 2 * f),
-        weight = fall * fall,
-        push = amount * weight * drift;
-      const trail = side * push * (8 + 34 * p.a * p.a),
-        lift = push * ((p.b - 0.5) * 19 - 3);
-      ctx.globalAlpha = Math.min(
-        0.88,
-        amount * weight * (0.25 + 1.65 * p.dark)
-      );
-      ctx.fillRect(
-        px + trail + ((push * dx) / r) * 7,
-        py + lift + ((push * dy) / r) * 7,
-        dot * (0.75 + p.b * 0.7),
-        dot * 0.82
-      );
+    const dt = lastStep ? Math.min(0.032, (now - lastStep) / 1000) : 0.016;
+    lastStep = now;
+    for (let i = sprites.length - 1; i >= 0; i--) {
+      const p = sprites[i];
+      const dx = hoverX === null ? 0 : p.ox - hoverX;
+      const dy = hoverY === null ? 0 : p.oy - hoverY;
+      const dist = Math.hypot(dx, dy);
+      const held = hoverX !== null && dist < p.holdR;
+      // The holes from the retained grains overlap near the cursor,
+      // but retain the irregular shape of the individual cuts.
+      const level = held ? Math.min(1, (p.holdR - dist) / 17) : 0;
+      const spread = 1 + (Math.round(level * 12) / 12) * 1.3;
+      if (spread !== p.opened) {
+        p.hole.setAttribute('rx', p.rx * spread);
+        p.hole.setAttribute('ry', p.ry * spread);
+        p.opened = spread;
+      }
+      p.age = held ? Math.min(p.age + dt, p.settleAt - 0.035) : p.age + dt;
+      if (p.age >= p.settleAt + 0.25) {
+        closeHole(p);
+        sprites.splice(i, 1);
+        continue;
+      }
+      if (p.age > settings.returnAfter) {
+        const a = dist > 0.1 ? Math.atan2(dy, dx) : p.phase;
+        const turn = held ? a + 0.13 * Math.sin(now * 0.002 + p.phase) : a;
+        const reach = p.holdR + 9 + 5 * Math.sin(p.phase);
+        const tx = held ? hoverX + Math.cos(turn) * reach : p.ox;
+        const ty = held ? hoverY + Math.sin(turn) * reach : p.oy;
+        p.vx += (tx - p.x) * 68 * dt;
+        p.vy += (ty - p.y) * 68 * dt;
+      }
+      const drag = Math.exp(-(p.age > settings.returnAfter ? 10 : 2.5) * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
     }
-    ctx.globalAlpha = 1;
-  }
-  function tick(now) {
-    const dt = last ? Math.min(34, now - last) : 16;
-    last = now;
-    const e = 1 - Math.exp(-dt / (want ? 42 : 66)),
-      pos = 1 - Math.exp(-dt / 36);
-    amount += (want - amount) * e;
-    x += (tx - x) * pos;
-    y += (ty - y) * pos;
-    const moving =
-      Math.abs(want - amount) > 0.007 ||
-      (want && Math.hypot(tx - x, ty - y) > 0.18);
-    if (!moving) {
-      amount = want;
-      x = tx;
-      y = ty;
+    bounce();
+    if (now >= nextDraw || !sprites.length) {
+      nextDraw = now + 31;
+      ctx.clearRect(0, 0, w, h);
+      for (const p of sprites) {
+        const settle = Math.max(0, Math.min(1, (p.age - p.settleAt) / 0.25));
+        p.hole.setAttribute(
+          'opacity',
+          settle > 0 ? (1 - settle ** 3).toFixed(2) : '1'
+        );
+        if (settle === 1) continue;
+        const x = p.x + (p.ox - p.x) * settle,
+          y = p.y + (p.oy - p.y) * settle;
+        ctx.drawImage(
+          atlas,
+          p.ax,
+          p.ay,
+          atlasTile,
+          atlasTile,
+          x,
+          y,
+          p.size,
+          p.size
+        );
+      }
     }
-    paint();
-    frame = moving ? requestAnimationFrame(tick) : 0;
-    if (!frame) last = 0;
-    if (!amount) el.dataset.motion = 'off';
+    if (sprites.length) hoverFrame = requestAnimationFrame(animate);
+    else resetBurst(false);
   }
-  function wake() {
-    if (!frame) frame = requestAnimationFrame(tick);
+  function resetBurst(resetPointer = true) {
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+    lastStep = 0;
+    for (const p of sprites) closeHole(p);
+    sprites.length = 0;
+    cells.clear();
+    if (resetPointer) lastX = lastY = hoverX = hoverY = null;
+    ctx.clearRect(0, 0, w, h);
+    picture.removeAttribute('mask');
   }
   function aim(e) {
-    if (e.pointerType === 'touch' || reduce.matches || !ink.length) return;
-    const b = el.getBoundingClientRect();
-    setPoint(e.clientX - b.left, e.clientY - b.top);
-    want = 1;
-    el.dataset.motion = 'on';
-    wake();
+    if (e.pointerType === 'touch' || reduce.matches || !inView || !inkCount)
+      return;
+    const b = el.getBoundingClientRect(),
+      x = e.clientX - b.left,
+      y = e.clientY - b.top;
+    hoverX = x;
+    hoverY = y;
+    const entering = lastX === null;
+    const dx = entering ? x - w / 2 : x - lastX,
+      dy = entering ? 0 : y - lastY;
+    const now = performance.now();
+    if (!entering && (Math.hypot(dx, dy) < 11 || now - lastBurst < 34)) return;
+    launch(x, y, dx, dy, entering, now);
+    lastX = x;
+    lastY = y;
   }
   function relax() {
-    if (want || amount) {
-      want = 0;
-      wake();
-    }
+    lastX = lastY = hoverX = hoverY = null;
   }
   function syncMotion() {
-    if (reduce.matches) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      last = 0;
-      amount = want = 0;
-      paint();
-      el.dataset.motion = 'off';
-    }
+    if (reduce.matches || !inView || document.hidden) resetBurst();
     syncPlume();
   }
 
@@ -270,8 +455,9 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
   el.addEventListener('pointercancel', relax);
   if (reduce.addEventListener) reduce.addEventListener('change', syncMotion);
   else if (reduce.addListener) reduce.addListener(syncMotion);
-  document.addEventListener('visibilitychange', syncPlume);
-  const copy = svg.cloneNode(true);
+  document.addEventListener('visibilitychange', syncMotion);
+  const copy = svg.cloneNode(false);
+  for (const child of kids) copy.appendChild(child.cloneNode(true));
   copy.setAttribute('width', '400');
   copy.setAttribute('height', '539.6');
   copy.setAttribute('fill', getComputedStyle(svg).fill);
@@ -282,7 +468,7 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     } catch (_) {
       return;
     }
-    if (!ink.length) return;
+    if (!inkCount) return;
     size();
     if (typeof ResizeObserver === 'function') {
       resize = new ResizeObserver(size);
@@ -292,7 +478,7 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
       visibility = new IntersectionObserver(
         ([entry]) => {
           inView = entry.isIntersecting;
-          syncPlume();
+          syncMotion();
         },
         { threshold: 0.12 }
       );
@@ -309,12 +495,12 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     disposed = true;
     img.onload = null;
     inView = false;
-    cancelAnimationFrame(frame);
+    resetBurst();
     syncPlume();
     if (resize) resize.disconnect();
     else window.removeEventListener('resize', size);
     if (visibility) visibility.disconnect();
-    document.removeEventListener('visibilitychange', syncPlume);
+    document.removeEventListener('visibilitychange', syncMotion);
     if (reduce.removeEventListener)
       reduce.removeEventListener('change', syncMotion);
     else if (reduce.removeListener) reduce.removeListener(syncMotion);
@@ -322,10 +508,8 @@ export default function mountPortraitFlow(el, svg, base, trail, cvs) {
     el.removeEventListener('pointermove', aim);
     el.removeEventListener('pointerleave', relax);
     el.removeEventListener('pointercancel', relax);
-    amount = 0;
-    paint();
-    base.hidden = true;
-    delete el.dataset.motion;
-    delete el.dataset.grain;
+    for (const child of kids) svg.appendChild(child);
+    picture.remove();
+    defs.remove();
   };
 }
