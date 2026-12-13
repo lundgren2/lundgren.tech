@@ -43,3 +43,27 @@ if (manifest.version === '2.14.0') {
     fs.writeFileSync(transformsFile, next);
   }
 }
+
+// The viewer query only needs the public star count, not the stargazer
+// connection, which can be forbidden for fine-grained GitHub tokens.
+const path = require('node:path');
+const themeManifest = require.resolve('@lundgren/gatsby-theme-lundgren-blog/package.json');
+if (require(themeManifest).version === '1.4.1') {
+  const theme = path.dirname(themeManifest);
+  const files = [
+    ['src/pages/portfolio.js', src => src
+      .replace(/stargazers \{\s*totalCount\s*\}/, 'stargazerCount')
+      .replace(/\.stargazers\.totalCount/g, '.stargazerCount')],
+    ['src/components/Repository.js', src => src
+      .replace(/\.stargazers\.totalCount/g, '.stargazerCount')],
+  ];
+  for (const [file, replace] of files) {
+    const target = path.join(theme, file);
+    const original = fs.readFileSync(target, 'utf8');
+    const updated = replace(original);
+    if (!updated.includes('stargazerCount') || updated.includes('stargazers')) {
+      throw new Error('Unable to switch portfolio to public star count in ' + file);
+    }
+    if (original !== updated) fs.writeFileSync(target, updated);
+  }
+}
