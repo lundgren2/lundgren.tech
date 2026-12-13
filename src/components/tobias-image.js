@@ -1,25 +1,68 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import styled from '@emotion/styled';
+import mountPortraitFlow from './portrait-burst';
 
-const Svg = styled('svg')`
+const Portrait = styled('div')`
+  position: relative;
   width: 450px;
   max-width: 100%;
-  fill: #b5b5b5;
+
+  svg {
+    display: block;
+    width: 100%;
+    fill: #b5b5b5;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  &[data-grain='on'] svg {
+    opacity: 0;
+  }
 `;
-export default () => (
-  <Svg
-    version="1.1"
-    id="svg"
-    xmlns="http://www.w3.org/2000/svg"
-    x="0px"
-    y="0px"
-    viewBox="0 0 400 539.6"
-  >
-    <g id="svgg">
-      <path
-        id="path0"
-        className="st0"
-        d="M172.7,45.6c-0.1,0-2,0.2-4.3,0.3c-3.8,0.2-4.9,0.3-9.9,1.4c-5.7,1.2-9.5,1.9-14.4,2.7
+
+function TobiasImage() {
+  const surface = useRef(null);
+  const svg = useRef(null);
+  const grain = useRef(null);
+  const trail = useRef(null);
+  const particles = useRef(null);
+
+  useEffect(
+    () =>
+      mountPortraitFlow(
+        surface.current,
+        svg.current,
+        grain.current,
+        trail.current,
+        particles.current
+      ),
+    []
+  );
+
+  return (
+    <Portrait ref={surface}>
+      <svg
+        ref={svg}
+        role="img"
+        aria-label="Portrait of Tobias Lundgren"
+        version="1.1"
+        id="svg"
+        xmlns="http://www.w3.org/2000/svg"
+        x="0px"
+        y="0px"
+        viewBox="0 0 400 539.6"
+      >
+        <g id="svgg">
+          <path
+            id="path0"
+            className="st0"
+            d="M172.7,45.6c-0.1,0-2,0.2-4.3,0.3c-3.8,0.2-4.9,0.3-9.9,1.4c-5.7,1.2-9.5,1.9-14.4,2.7
 		c-1.5,0.2-3.3,0.7-4.1,1c-1.6,0.7-4.3,1.3-6.8,1.7c-0.9,0.1-2.5,0.6-3.6,1s-2.8,1-3.9,1.2c-2.5,0.6-3.1,0.8-6.3,2.3
 		c-2,0.9-3.1,1.3-4.9,1.6c-7.6,1.3-7.7,1.3-10.2,2.6c-3.1,1.5-4,1.8-6.8,2.4c-4.5,0.9-4.7,1.5-0.8,2.4c1.1,0.2,1.8,0.5,2.3,1
 		s1.1,0.7,1.9,0.8c2.2,0.3,2.1,0.9-0.2,2.1c-0.8,0.4-2.6,1.4-4,2.2c-2.5,1.4-2.7,1.5-4.5,1.6C90.6,74,90,74.2,88.5,75
@@ -176,8 +219,15 @@ export default () => (
 		c-1-0.9-1-0.9-4.6-2.7c-2.5-1.2-3.3-2.1-6.4-3.6c-1.3-0.7-2.5-1.2-3.2-1.5c-1.2-0.4-3-1.4-4-2c-1.1-0.7-3.4-2-5.2-2.9
 		c-1.8-0.9-4.6-2.7-6.3-3.8c-1.7-1.2-3.8-2.7-4.7-3.3c-0.9-0.6-2.8-2-4.2-3.1c-1.4-1.1-3.6-2.6-5.1-3.4c-1.4-0.8-4-2.3-5.7-3.4
 		s-5-2.9-7.3-4.1s-5-2.7-6.1-3.4c-3.9-2.5-3.9-2.2-4.3-2.4C299.2,474,295.7,472.9,290.3,473.4z"
-      />
-    </g>
-    <path className="st0" d="M42.2,525.9" />
-  </Svg>
-);
+          />
+        </g>
+        <path className="st0" d="M42.2,525.9" />
+      </svg>
+      <canvas ref={grain} hidden aria-hidden="true" />
+      <canvas ref={trail} aria-hidden="true" />
+      <canvas ref={particles} aria-hidden="true" />
+    </Portrait>
+  );
+}
+
+export default TobiasImage;
